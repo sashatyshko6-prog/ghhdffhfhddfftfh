@@ -12,7 +12,7 @@
 //
 // Значение можно также передать через query-параметр ?api_base=... при первом
 // открытии страницы — оно будет сохранено в localStorage.
-window.API_BASE_URL = "https://beverages-database-far-nominated.trycloudflare.com";
+window.API_BASE_URL = "https://restaurants-prototype-students-visitors.trycloudflare.com";
 
 // Username Telegram-бота (без @) — нужен для Telegram Login Widget на /login.
 window.TELEGRAM_BOT_USERNAME = "defende125_bot";
