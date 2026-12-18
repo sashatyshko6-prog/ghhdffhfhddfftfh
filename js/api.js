@@ -166,6 +166,7 @@ export const api = {
     request("GET", `/api/chats${includeSettings ? "?include_settings=1" : ""}`),
   getChat: (chatId) => request("GET", `/api/chats/${chatId}`),
   listModerators: (chatId) => request("GET", `/api/chats/${chatId}/moderators`),
+  listMembers: (chatId) => request("GET", `/api/chats/${chatId}/members`),
   getSettings: (chatId) => request("GET", `/api/chats/${chatId}/settings`),
   listMessages: (chatId, limit = 200) =>
     request("GET", `/api/chats/${encodeURIComponent(chatId)}/messages?limit=${encodeURIComponent(limit)}`),
