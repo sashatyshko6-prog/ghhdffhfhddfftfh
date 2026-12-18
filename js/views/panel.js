@@ -39,6 +39,9 @@ let state = {
   messagesLimit: 200,
   messagesLoading: false,
   messagesError: "",
+  members: [],
+  membersLoading: false,
+  membersError: "",
   chatDraft: "",
   replyToMessage: null,
   stickerPickerOpen: false,
@@ -269,6 +272,9 @@ export async function renderPanel(root) {
   state.messagesLimit = 200;
   state.messagesLoading = false;
   state.messagesError = "";
+  state.members = [];
+  state.membersLoading = false;
+  state.membersError = "";
   state.chatDraft = "";
   state.replyToMessage = null;
   state.stickerPickerOpen = false;
@@ -337,14 +343,17 @@ export async function renderPanel(root) {
 function paint(root) {
   closeMessageOverlay();
   avatarObserver?.disconnect();
+  const draftFocused = document.activeElement === root.querySelector("#chat-draft");
   const user = getCurrentUser();
   const extendedChatAccess = hasExtendedChatAccess(user);
   const selectedChat = state.chats.find((chat) => String(chat.id) === String(state.selectedId));
   const pageTitle = state.activeSection === "chat"
     ? selectedChat?.title || "Чат"
-    : TABS.find((tab) => tab.id === state.activeTab)?.label || "Настройки";
+    : state.activeSection === "info"
+      ? "Информация о чате"
+      : TABS.find((tab) => tab.id === state.activeTab)?.label || "Настройки";
   root.innerHTML = `
-    <div class="app-shell ${state.activeSection === "chat" ? "chat-screen" : "settings-screen"}">
+    <div class="app-shell ${state.activeSection === "chat" ? "chat-screen" : state.activeSection === "info" ? "info-screen" : "settings-screen"}">
       <div class="sidebar-backdrop" id="backdrop" hidden></div>
       <aside class="sidebar" id="sidebar">
         <div class="user-row">
@@ -383,16 +392,25 @@ function paint(root) {
 
       <main class="main">
         <div class="topbar">
-          <button class="icon-btn mobile-only" id="menu-btn" type="button" aria-label="Открыть список чатов" title="Открыть список чатов">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-          </button>
+          ${state.activeSection === "info" ? `
+            <button class="icon-btn" type="button" data-back-to-chat aria-label="Назад к чату" title="Назад">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+          ` : `
+            <button class="icon-btn mobile-only" id="menu-btn" type="button" aria-label="Открыть список чатов" title="Открыть список чатов">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+          `}
           ${state.activeSection === "chat" ? `
-            <div class="chat-header-avatar" aria-hidden="true">
-              <span class="avatar-initials">${escapeHtml((selectedChat?.title || "Ч").trim().slice(0, 1).toUpperCase())}</span>
-              ${selectedChat ? `<img class="avatar-photo" data-avatar-path="/api/chats/${encodeURIComponent(selectedChat.id)}/avatar" alt="" loading="lazy" hidden />` : ""}
-            </div>
-          ` : ""}
-          <h1 class="page-title">${escapeHtml(pageTitle)}</h1>
+            <button type="button" class="chat-title-pill" data-open-info aria-label="Информация о чате" title="Информация о чате">
+              <span class="chat-header-avatar" aria-hidden="true">
+                <span class="avatar-initials">${escapeHtml((selectedChat?.title || "Ч").trim().slice(0, 1).toUpperCase())}</span>
+                ${selectedChat ? `<img class="avatar-photo" data-avatar-path="/api/chats/${encodeURIComponent(selectedChat.id)}/avatar" alt="" loading="lazy" hidden />` : ""}
+              </span>
+              <span class="page-title">${escapeHtml(pageTitle)}</span>
+              <svg class="chat-title-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          ` : `<h1 class="page-title">${escapeHtml(pageTitle)}</h1>`}
           ${state.activeSection === "chat" ? `
             <button class="icon-btn chat-refresh" type="button" data-refresh-chat aria-label="Обновить сообщения" title="Обновить сообщения">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg>
@@ -408,10 +426,12 @@ function paint(root) {
 
         <div id="tab-content" class="${state.activeSection === "chat" ? "chat-tab-content" : ""}">
           ${state.selectedId
-            ? state.activeSection === "chat" ? chatTabHtml() : tabContentHtml()
+            ? state.activeSection === "chat" ? chatTabHtml()
+              : state.activeSection === "info" ? chatInfoHtml()
+              : tabContentHtml()
             : emptyStateHtml()}
         </div>
-        ${state.selectedId ? `
+        ${state.selectedId && state.activeSection !== "info" ? `
           <nav class="panel-bottom-nav" aria-label="Раздел группы">
             <button type="button" class="section-tab ${state.activeSection === "chat" ? "active" : ""}" data-section="chat" aria-current="${state.activeSection === "chat" ? "page" : "false"}">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/></svg><strong>Чат</strong>
@@ -428,6 +448,7 @@ function paint(root) {
   bindEvents(root);
   hydrateAvatars(root);
   hydrateMessageMedia(root);
+  if (draftFocused) root.querySelector("#chat-draft")?.focus();
 }
 
 function chatItemHtml(chat) {
@@ -1681,6 +1702,67 @@ function chatTabHtml() {
   `;
 }
 
+function chatInfoHtml() {
+  return `
+    <section class="chat-info" aria-label="Информация о чате">
+      <div class="chat-info-card">
+        <div class="chat-info-id-row">
+          <span class="chat-info-label">ID чата</span>
+          <span class="chat-info-id">${escapeHtml(String(state.selectedId))}</span>
+        </div>
+        <div class="chat-info-members">
+          <div class="chat-info-section-title">Участники</div>
+          ${memberListHtml()}
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function memberListHtml() {
+  if (state.membersLoading) return `<div class="chat-empty" role="status">Загрузка участников…</div>`;
+  if (state.membersError) return `<div class="chat-empty chat-error" role="alert">${escapeHtml(state.membersError)}</div>`;
+  if (!state.members.length) return `<div class="chat-empty">Нет данных об участниках.</div>`;
+  return `<div class="member-list">${state.members.map(memberItemHtml).join("")}</div>`;
+}
+
+function memberRole(member) {
+  const status = String(member.status || "").toLowerCase();
+  if (status === "creator" || status === "owner") return { cls: "member-tag-owner", label: "Владелец" };
+  if (status === "administrator" || status === "admin") return { cls: "member-tag-admin", label: "Админ" };
+  return { cls: "member-tag-member", label: "Участник" };
+}
+
+function memberItemHtml(member) {
+  const name = member.name || member.firstName || `@${member.username || ""}` || "Участник";
+  const initials = String(name).trim().slice(0, 1).toUpperCase() || "?";
+  const role = memberRole(member);
+  return `
+    <div class="member-item">
+      <div class="member-avatar">${escapeHtml(initials)}</div>
+      <div class="member-name">${escapeHtml(name)}</div>
+      <span class="member-tag ${role.cls}">${role.label}</span>
+    </div>
+  `;
+}
+
+async function loadMembers(chatId) {
+  state.membersLoading = true;
+  state.membersError = "";
+  try {
+    const members = await api.listMembers(chatId);
+    if (String(state.selectedId) === String(chatId)) {
+      state.members = Array.isArray(members) ? members : [];
+    }
+  } catch (error) {
+    if (String(state.selectedId) === String(chatId)) {
+      state.membersError = error instanceof Error ? error.message : "Не удалось загрузить участников.";
+    }
+  } finally {
+    if (String(state.selectedId) === String(chatId)) state.membersLoading = false;
+  }
+}
+
 function tabContentHtml() {
   const s = state.settings;
   if (state.settingsError) {
@@ -2824,6 +2906,22 @@ function bindEvents(root) {
         if (state.activeSection === "settings" && String(state.selectedId) === String(chatId)) paint(root);
       }
     });
+  });
+
+  root.querySelector("[data-open-info]")?.addEventListener("click", async () => {
+    const chatId = state.selectedId;
+    if (chatId === null) return;
+    state.activeSection = "info";
+    state.membersLoading = true;
+    paint(root);
+    await loadMembers(chatId);
+    if (state.activeSection === "info" && String(state.selectedId) === String(chatId)) paint(root);
+  });
+
+  root.querySelector("[data-back-to-chat]")?.addEventListener("click", () => {
+    state.activeSection = "chat";
+    paint(root);
+    scrollChatToBottom(root);
   });
 
   root.querySelectorAll(".tab-btn").forEach((btn) => {
